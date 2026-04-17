@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Email Writing Assistant</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, sans-serif; }
+    textarea { font-family: inherit; }
+    .spin { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50">
+
+  <!-- ── API KEY SETUP SCREEN ── -->
+  <div id="setupScreen" class="hidden fixed inset-0 bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 z-50 flex items-center justify-center px-6">
+    <div class="bg-white rounded-2xl shadow-2xl p-10 max-w-md w-full border border-slate-200">
+      <div class="inline-flex items-center justify-center w-14 h-14 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl mb-6 shadow-lg">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/>
+        </svg>
+      </div>
+      <h2 class="text-2xl font-bold text-slate-800 mb-2">Enter Your API Key</h2>
+      <p class="text-slate-500 mb-2 text-sm">Your key is saved <strong>only in this browser</strong> — it's never sent anywhere except directly to Anthropic.</p>
+      <p class="text-slate-400 mb-6 text-xs">Get your key at <a href="https://console.anthropic.com" target="_blank" class="text-blue-500 underline">console.anthropic.com</a> → API Keys</p>
+      <input id="apiKeyInput" type="password"
+        placeholder="sk-ant-..."
+        class="w-full p-4 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent text-slate-700 placeholder-slate-400 mb-4 text-sm" />
+      <div id="setupError" class="hidden text-red-500 text-sm mb-4"></div>
+      <button onclick="saveApiKey()"
+        class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-3 px-6 rounded-xl font-semibold shadow-md hover:shadow-lg hover:scale-[1.02] transition-all duration-200">
+        Save &amp; Continue
+      </button>
+    </div>
+  </div>
+
+  <!-- ── MAIN APP ── -->
+  <div id="mainApp" class="hidden">
+
+    <!-- Header -->
+    <div class="max-w-6xl mx-auto px-6 py-12 text-center">
+      <div class="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-blue-500 to-indigo-600 rounded-2xl mb-6 shadow-lg">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-8 h-8 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+        </svg>
+      </div>
+      <h1 class="text-4xl font-bold text-slate-800 mb-4">Email Writing Assistant</h1>
+      <p class="text-xl text-slate-600 max-w-2xl mx-auto">Transform your thoughts into polished, professional emails with AI assistance</p>
+      <button onclick="resetApiKey()" class="mt-4 text-xs text-slate-400 hover:text-slate-600 underline transition-colors">Change API key</button>
+    </div>
+
+    <!-- Grid -->
+    <div class="max-w-6xl mx-auto px-6 pb-12 grid lg:grid-cols-2 gap-8">
+
+      <!-- LEFT -->
+      <div class="space-y-6">
+
+        <!-- Thoughts -->
+        <div class="bg-white/70 backdrop-blur-sm rounded-2xl p-8 shadow-xl border border-white/20">
+          <h2 class="text-2xl font-semibold text-slate-800 mb-6">Your Thoughts</h2>
+          <textarea id="rawThoughts" rows="6"
+            placeholder="Write what you want to communicate... Don't worry about grammar or structure - just get your ideas down."
+            class="w-full p-4 border border-slate-200 rounded-xl resize-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white/50 text-slate-700 placeholder-slate-400"
+            onkeydown="if(event.key==='Enter'&&(event.metaKey||event.ctrlKey))generateEmail()"></textarea>
+          <div class="mt-4 flex items-center justify-between">
+            <span class="text-sm text-slate-500">💡 Tip: Cmd/Ctrl + Enter to generate</span>
+            <label class="flex items-center gap-2 cursor-pointer select-none">
+              <input type="checkbox" id="includeSubject" class="w-4 h-4 accent-blue-600 cursor-pointer" />
+              <span class="text-sm font-medium text-slate-700">Include subject line</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Tone -->
+        <div class="bg-white/70 backdrop-blur-sm rounded-2xl p-8 shadow-xl border border-white/20">
+          <h2 class="text-2xl font-semibold text-slate-800 mb-6">Email Tone</h2>
+          <div class="grid grid-cols-2 gap-3" id="toneGrid"></div>
+        </div>
+
+        <!-- Context -->
+        <div class="bg-white/70 backdrop-blur-sm rounded-2xl p-8 shadow-xl border border-white/20">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-2xl font-semibold text-slate-800">Context (Optional)</h2>
+            <button onclick="toggleContext()" id="contextToggle" class="text-blue-600 hover:text-blue-700 font-medium">Show</button>
+          </div>
+          <div id="contextArea" class="hidden">
+            <p class="text-slate-600 mb-4">Paste the email you're responding to for better context</p>
+            <textarea id="contextEmail" rows="4"
+              placeholder="Paste the original email here..."
+              class="w-full p-4 border border-slate-200 rounded-xl resize-none focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white/50 text-slate-700 placeholder-slate-400"></textarea>
+          </div>
+        </div>
+
+        <!-- Generate -->
+        <button onclick="generateEmail()" id="generateBtn"
+          class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 text-white py-4 px-8 rounded-xl font-semibold text-lg shadow-lg hover:shadow-xl hover:scale-[1.02] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed disabled:scale-100 flex items-center justify-center gap-3">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+          </svg>
+          Generate Email
+        </button>
+      </div>
+
+      <!-- RIGHT -->
+      <div class="space-y-6">
+        <div class="bg-white/70 backdrop-blur-sm rounded-2xl p-8 shadow-xl border border-white/20 min-h-96">
+          <div class="flex items-center justify-between mb-6">
+            <h2 class="text-2xl font-semibold text-slate-800">Generated Email</h2>
+            <button onclick="copyEmail()" id="copyBtn"
+              class="hidden items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors text-slate-700 font-medium">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+              </svg>
+              <span id="copyLabel">Copy</span>
+            </button>
+          </div>
+          <div id="emailOutput">
+            <div class="flex flex-col items-center justify-center h-64 text-slate-400">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-16 h-16 mb-4 opacity-50" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+              </svg>
+              <p class="text-lg">Your polished email will appear here</p>
+              <p class="text-sm mt-2">Enter your thoughts and select a tone to get started</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tips -->
+        <div class="bg-gradient-to-r from-blue-50 to-indigo-50 rounded-2xl p-6 border border-blue-100">
+          <h3 class="font-semibold text-slate-800 mb-3">✨ Pro Tips</h3>
+          <ul class="text-sm text-slate-600 space-y-2">
+            <li>• Be specific about what you want to achieve</li>
+            <li>• Include key details even if roughly written</li>
+            <li>• Try different tones to see what works best</li>
+            <li>• Add context for more personalized responses</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ── API Key Management ─────────────────────────────────────
+    function getApiKey() {
+      return localStorage.getItem('anthropic_api_key');
+    }
+
+    function saveApiKey() {
+      const key = document.getElementById('apiKeyInput').value.trim();
+      const err = document.getElementById('setupError');
+      if (!key.startsWith('sk-ant-')) {
+        err.textContent = 'That doesn\'t look like a valid Anthropic key. It should start with sk-ant-';
+        err.classList.remove('hidden');
+        return;
+      }
+      localStorage.setItem('anthropic_api_key', key);
+      document.getElementById('setupScreen').classList.add('hidden');
+      document.getElementById('mainApp').classList.remove('hidden');
+    }
+
+    function resetApiKey() {
+      localStorage.removeItem('anthropic_api_key');
+      document.getElementById('mainApp').classList.add('hidden');
+      document.getElementById('apiKeyInput').value = '';
+      document.getElementById('setupScreen').classList.remove('hidden');
+    }
+
+    // ── Tones ──────────────────────────────────────────────────
+    const tones = [
+      { value: 'professional', label: 'Professional', desc: 'Clear and business-appropriate' },
+      { value: 'warm',         label: 'Warm',         desc: 'Friendly and approachable' },
+      { value: 'concise',      label: 'Concise',      desc: 'Brief and to the point' },
+      { value: 'formal',       label: 'Formal',       desc: 'Traditional and respectful' },
+      { value: 'casual',       label: 'Casual',       desc: 'Relaxed and conversational' },
+      { value: 'persuasive',   label: 'Persuasive',   desc: 'Compelling and convincing' },
+    ];
+    let selectedTone = 'professional';
+
+    function renderTones() {
+      document.getElementById('toneGrid').innerHTML = tones.map(t => `
+        <button onclick="selectTone('${t.value}')"
+          class="p-4 rounded-xl border-2 transition-all duration-200 text-left ${t.value === selectedTone ? 'border-blue-500 bg-blue-50 shadow-md' : 'border-slate-200 bg-white/50 hover:border-slate-300'}">
+          <div class="font-medium text-slate-800">${t.label}</div>
+          <div class="text-sm text-slate-600 mt-1">${t.desc}</div>
+        </button>`).join('');
+    }
+
+    function selectTone(val) { selectedTone = val; renderTones(); }
+
+    // ── Context Toggle ─────────────────────────────────────────
+    function toggleContext() {
+      const area = document.getElementById('contextArea');
+      const btn  = document.getElementById('contextToggle');
+      btn.textContent = area.classList.toggle('hidden') ? 'Show' : 'Hide';
+    }
+
+    // ── Generate ───────────────────────────────────────────────
+    async function generateEmail() {
+      const raw     = document.getElementById('rawThoughts').value.trim();
+      const context = document.getElementById('contextEmail').value.trim();
+      const subject = document.getElementById('includeSubject').checked;
+      const btn     = document.getElementById('generateBtn');
+      const out     = document.getElementById('emailOutput');
+      const copyBtn = document.getElementById('copyBtn');
+      const apiKey  = getApiKey();
+
+      if (!raw) return;
+
+      btn.disabled = true;
+      btn.innerHTML = `<svg class="w-5 h-5 spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg> Crafting your email...`;
+
+      const contextPart  = context ? `\n\nContext — I am responding to this email:\n"${context}"\n` : '';
+      const subjectRule  = subject
+        ? '- Start with "Subject: [your subject line]" on the first line, followed by a blank line, then the email body'
+        : '- Do NOT include a subject line';
+
+      const prompt = `You are an expert email writer. Transform the following raw thoughts into a well-crafted email with a ${selectedTone} tone.
+
+Raw thoughts: "${raw}"${contextPart}
+
+Instructions:
+- Write a complete email
+- Use a ${selectedTone} tone throughout
+- Make it clear, engaging, and well-structured
+- Ensure proper email etiquette
+${subjectRule}
+
+Respond with ONLY the email content. No explanations or extra text.`;
+
+      try {
+        const res = await fetch("https://api.anthropic.com/v1/messages", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-api-key": apiKey,
+            "anthropic-version": "2023-06-01",
+            "anthropic-dangerous-direct-browser-access": "true"
+          },
+          body: JSON.stringify({
+            model: "claude-sonnet-4-20250514",
+            max_tokens: 1000,
+            messages: [{ role: "user", content: prompt }]
+          })
+        });
+
+        const data = await res.json();
+
+        if (data.error) {
+          if (data.error.type === 'authentication_error') {
+            out.innerHTML = `<p class="text-red-500 p-4">Invalid API key. <button onclick="resetApiKey()" class="underline">Update it here.</button></p>`;
+          } else {
+            out.innerHTML = `<p class="text-red-500 p-4">API error: ${data.error.message}</p>`;
+          }
+        } else {
+          const text = data.content?.[0]?.text || "No response received.";
+          out.innerHTML = `<div class="bg-white/80 rounded-xl p-6 border border-slate-200"><pre class="whitespace-pre-wrap font-sans text-slate-700 leading-relaxed">${escapeHtml(text)}</pre></div>`;
+          copyBtn._emailText = text;
+          copyBtn.classList.remove('hidden');
+          copyBtn.classList.add('flex');
+        }
+
+      } catch (err) {
+        out.innerHTML = `<p class="text-red-500 p-4">Network error: ${err.message}</p>`;
+      }
+
+      btn.disabled = false;
+      btn.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/></svg> Generate Email`;
+    }
+
+    // ── Copy ───────────────────────────────────────────────────
+    function copyEmail() {
+      const btn = document.getElementById('copyBtn');
+      navigator.clipboard.writeText(btn._emailText || '');
+      document.getElementById('copyLabel').textContent = 'Copied!';
+      setTimeout(() => document.getElementById('copyLabel').textContent = 'Copy', 2000);
+    }
+
+    function escapeHtml(s) {
+      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    // ── Init ───────────────────────────────────────────────────
+    if (getApiKey()) {
+      document.getElementById('mainApp').classList.remove('hidden');
+    } else {
+      document.getElementById('setupScreen').classList.remove('hidden');
+    }
+    renderTones();
+  </script>
+</body>
+</html>
